@@ -28,6 +28,9 @@ try {
 	const editor = page.locator('.monaco-diff-editor');
 	const band = editor.locator('.curved-connectors path').first();
 	await band.waitFor();
+	// The workbench theme and the editor each contribute styles at the join.
+	assert.equal(await editor.locator(':scope > .editor.modified').evaluate(node => getComputedStyle(node).borderLeftWidth), '0px');
+	assert.ok(await editor.locator('.curved-connectors path').evaluateAll(paths => paths.every(path => getComputedStyle(path).stroke === 'none')));
 	assert.equal(await page.evaluate(() => window.crossOriginIsolated), true);
 	assert.equal(await rates.count(), 1);
 	assert.equal(await rows.filter({ hasText: /checkout.ts|dispatch.ts/ }).count(), 2);
@@ -67,6 +70,9 @@ try {
 	const merge = page.locator('.merge-editor');
 	const result = merge.locator('.code-view.result');
 	await result.getByText('5 Conflicts Remaining').waitFor();
+	await merge.locator('.curved-connectors path').first().waitFor();
+	assert.equal(await merge.locator('.monaco-split-view2.horizontal.separator-border').count(), 0);
+	assert.ok(await merge.locator('.curved-connectors path').evaluateAll(paths => paths.every(path => getComputedStyle(path).stroke === 'none')));
 	await merge.locator('[aria-label="Accept from Left"]').first().click();
 	await result.getByText('4 Conflicts Remaining').waitFor();
 	await page.keyboard.press('ControlOrMeta+z');
