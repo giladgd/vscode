@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { chromium, expect } from 'playwright/test';
+import { chromium, expect, type Locator } from 'playwright/test';
 import { serve } from './serve.mts';
 
 const server = process.argv[2] ? undefined : serve();
@@ -26,11 +26,42 @@ try {
 	const rows = page.locator('.sidebar .monaco-list-row');
 	const rates = rows.filter({ hasText: 'rates.ts' });
 	const editor = page.locator('.monaco-diff-editor');
-	const band = editor.locator('.curved-connectors path').first();
+	const band = editor.locator('.curved-connectors path.modify').first();
 	await band.waitFor();
 	// The workbench theme and the editor each contribute styles at the join.
 	assert.equal(await editor.locator(':scope > .editor.modified').evaluate(node => getComputedStyle(node).borderLeftWidth), '0px');
-	assert.ok(await editor.locator('.curved-connectors path').evaluateAll(paths => paths.every(path => getComputedStyle(path).stroke === 'none')));
+	assert.equal(await editor.locator('.original .line-modify').first().evaluate(node => getComputedStyle(node).backgroundColor),
+		await editor.locator('.modified .line-modify').first().evaluate(node => getComputedStyle(node).backgroundColor));
+	assert.equal(await editor.locator('.original .diff-insert-boundary').first().evaluate(node => node.getBoundingClientRect().height), 2);
+	assert.equal(await editor.locator('.modified .diff-delete-boundary').first().evaluate(node => node.getBoundingClientRect().height), 2);
+	assert.equal(await band.evaluate(node => getComputedStyle(node).stroke), 'none');
+	const edges = editor.locator('.curved-connectors .connector-edges');
+	await edges.first().waitFor({ state: 'attached' });
+	assert.ok(await edges.evaluateAll(nodes => nodes.every(node => getComputedStyle(node).stroke !== 'none' && !/[VZ]/.test(node.getAttribute('d')!))));
+
+	async function dragGutter(gutter: Locator, dx: number) {
+		const sash = gutter.locator(':scope > .monaco-sash');
+		await sash.waitFor();
+		const bounds = (await gutter.boundingBox())!;
+		assert.equal((await sash.boundingBox())!.width, bounds.width);
+		const x = bounds.x + bounds.width / 2;
+		const y = bounds.y + 12;
+		await page.mouse.move(x, y);
+		assert.equal(await sash.evaluate(el => getComputedStyle(el, '::before').display), 'none');
+		await page.mouse.down();
+		await page.mouse.move(x + dx, y, { steps: 6 });
+		await page.mouse.up();
+		await expect.poll(async () => Math.abs((await gutter.boundingBox())!.x - bounds.x - dx)).toBeLessThan(2);
+	}
+	await dragGutter(editor.locator('.curved-connectors'), 40);
+	const original = editor.locator('.editor.original');
+	assert.equal((await original.locator('.scrollbar.vertical').first().boundingBox())!.x, (await original.boundingBox())!.x);
+	for (const label of ['Revert Block', 'Stage Block']) {
+		const button = editor.getByRole('button', { name: label, exact: true }).first();
+		await button.hover();
+		assert.ok(await button.evaluate(node => parseFloat(getComputedStyle(node).borderRadius) > 0 &&
+			getComputedStyle(node.parentElement!).backgroundColor === 'rgba(0, 0, 0, 0)'));
+	}
 	assert.equal(await page.evaluate(() => window.crossOriginIsolated), true);
 	assert.equal(await rates.count(), 1);
 	assert.equal(await rows.filter({ hasText: /checkout.ts|dispatch.ts/ }).count(), 2);
@@ -102,6 +133,15 @@ try {
 	await rows.filter({ hasText: /Staged Changes\s*2/ }).waitFor();
 	await rows.filter({ hasText: 'dispatch.ts' }).click();
 	await result.getByText('3 Conflicts Remaining').waitFor();
+	const gutters = merge.locator('.curved-connectors');
+	await dragGutter(gutters.first(), 40);
+	await dragGutter(gutters.last(), -40);
+	const fold = merge.getByRole('button', { name: 'Show 49 hidden lines' });
+	await expect(fold).toHaveCount(3);
+	await result.getByRole('button', { name: 'Show 49 hidden lines' }).click({ position: { x: 22, y: 12 } });
+	await expect(merge.getByRole('button', { name: 'Collapse unchanged lines' })).toHaveCount(3);
+	await result.getByRole('button', { name: 'Collapse unchanged lines' }).click({ position: { x: 22, y: 12 } });
+	await expect(fold).toHaveCount(3);
 
 	await page.locator('.statusbar-item').filter({ hasText: 'Reset Demo' }).click();
 	await page.locator('.monaco-dialog-box .dialog-buttons .monaco-button').filter({ hasText: 'Reset Demo' }).click();
@@ -109,7 +149,7 @@ try {
 	await rows.filter({ hasText: /Staged Changes\s*1/ }).waitFor();
 	await band.waitFor();
 	assert.deepEqual(failures, []);
-	console.log('Verified the native workbench, menus, partial staging, folding, merge, undo, explicit staging and reset.');
+	console.log('Verified the native workbench, gutter resizing, hunk actions, menus, partial staging, synchronized folding, merge, undo, explicit staging and reset.');
 } finally {
 	await browser.close();
 	server?.close();
