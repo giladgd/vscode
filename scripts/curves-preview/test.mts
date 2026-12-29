@@ -71,9 +71,31 @@ try {
 	await result.getByText('4 Conflicts Remaining').waitFor();
 	await page.keyboard.press('ControlOrMeta+z');
 	await result.getByText('5 Conflicts Remaining').waitFor();
-	await merge.getByText('Complete Merge', { exact: false }).first().waitFor();
+
+	// Completing the merge should leave the index untouched until explicitly staged.
+	await page.keyboard.press('F1');
+	const acceptAll = 'Merge Editor: Accept All Changes from Left';
+	await page.locator('.quick-input-widget input').first().fill('>' + acceptAll);
+	await page.locator('.quick-input-list .monaco-list-row').filter({ hasText: acceptAll }).first().click();
+	await result.getByText('0 Conflicts Remaining').waitFor();
+	await merge.getByText('Complete Merge', { exact: false }).first().click();
+	await result.waitFor({ state: 'hidden' });
+	const conflicts = rows.filter({ hasText: /Merge Changes\s*2/ });
+	await conflicts.waitFor();
+	const checkout = rows.filter({ hasText: 'checkout.ts' });
+	await checkout.hover();
+	await checkout.locator('[aria-label="Stage Changes"]').click();
+	await rows.filter({ hasText: /Staged Changes\s*2/ }).waitFor();
+	await rows.filter({ hasText: 'dispatch.ts' }).click();
+	await result.getByText('3 Conflicts Remaining').waitFor();
+
+	await page.locator('.statusbar-item').filter({ hasText: 'Reset Demo' }).click();
+	await page.locator('.monaco-dialog-box .dialog-buttons .monaco-button').filter({ hasText: 'Reset Demo' }).click();
+	await conflicts.waitFor();
+	await rows.filter({ hasText: /Staged Changes\s*1/ }).waitFor();
+	await band.waitFor();
 	assert.deepEqual(failures, []);
-	console.log('Verified the native workbench, menus, partial staging, folding, merge and undo.');
+	console.log('Verified the native workbench, menus, partial staging, folding, merge, undo, explicit staging and reset.');
 } finally {
 	await browser.close();
 	server?.close();
