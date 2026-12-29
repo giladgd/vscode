@@ -44,6 +44,7 @@ import { MergeEditorModel } from '../model/mergeEditorModel.js';
 import { deepMerge, PersistentStore } from '../utils.js';
 import { BaseCodeEditorView } from './editors/baseCodeEditorView.js';
 import { MergeEditorConnectors } from './mergeEditorConnectors.js';
+import { MergeEditorUnchangedRegions } from './mergeEditorUnchangedRegions.js';
 import { ScrollSynchronizer } from './scrollSynchronizer.js';
 import { MergeEditorViewModel } from './viewModel.js';
 import { ViewZoneComputer } from './viewZones.js';
@@ -68,6 +69,7 @@ export class MergeEditor extends AbstractTextEditor<IMergeEditorViewState> {
 	}
 
 	private rootHtmlElement: HTMLElement | undefined;
+	private configuredFolding: boolean | undefined;
 	private readonly _grid;
 	private readonly input1View;
 	private readonly baseView;
@@ -140,9 +142,10 @@ export class MergeEditor extends AbstractTextEditor<IMergeEditorViewState> {
 		this.curvedConnectors = observableConfigValue(MergeEditorCurvedConnectors, false, configurationService);
 		const leftLineNumbersOnRight = observableConfigValue('mergeEditor.experimental.leftLineNumbersOnRight', true, configurationService);
 		this._register(autorun(reader => {
-			const left = this.curvedConnectors.read(reader) && leftLineNumbersOnRight.read(reader) ? this._viewModel.read(reader)?.leftInput : undefined;
-			this.input1View.editor.setLineNumbersOnRight(left === this.input1View);
-			this.input2View.editor.setLineNumbersOnRight(left === this.input2View);
+			const left = this.curvedConnectors.read(reader) ? this._viewModel.read(reader)?.leftInput : undefined;
+			for (const input of [this.input1View, this.input2View]) {
+				input.editor.setComparisonLayout(input === left, input === left && leftLineNumbersOnRight.read(reader) ? 0 : undefined);
+			}
 		}));
 		this.scrollSynchronizer = this._register(new ScrollSynchronizer(this._viewModel, this.input1View, this.input2View, this.baseView, this.inputResultView, this._layoutModeObs, this.curvedConnectors));
 		this._onDidChangeSizeConstraints = this._register(new Emitter<void>());
@@ -196,11 +199,12 @@ export class MergeEditor extends AbstractTextEditor<IMergeEditorViewState> {
 			const reveal = line && result.getVisibleRanges().some(r => r.startLineNumber <= line && line <= r.endLineNumber);
 			parent.classList.toggle('with-curved-connectors', enabled);
 			for (const view of [this.input1View, this.input2View, this.inputResultView]) {
-				view.editor.updateOptions({ lineNumbersMinChars: enabled ? 3 : 2 });
+				view.editor.updateOptions({ lineNumbersMinChars: enabled ? 3 : 2, folding: enabled ? false : this.configuredFolding });
 			}
 			this.applyLayout(this._layoutMode.value);
 			if (viewModel) {
 				reader.store.add(this.instantiationService.createInstance(MergeEditorConnectors, viewModel));
+				reader.store.add(this.instantiationService.createInstance(MergeEditorUnchangedRegions, viewModel));
 				if (line && reveal) {
 					result.revealLineInCenter(line, ScrollType.Immediate);
 				}
@@ -214,9 +218,11 @@ export class MergeEditor extends AbstractTextEditor<IMergeEditorViewState> {
 	}
 
 	private applyOptions(options: ICodeEditorOptions): void {
+		this.configuredFolding = options.folding ?? this.configuredFolding;
 		const inputOptions: ICodeEditorOptions = deepMerge<ICodeEditorOptions>(options, {
 			minimap: { enabled: false },
 			glyphMargin: false,
+			folding: this.curvedConnectors.get() ? false : this.configuredFolding,
 			lineNumbersMinChars: this.curvedConnectors.get() ? 3 : 2
 		});
 
