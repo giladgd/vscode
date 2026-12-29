@@ -9,12 +9,12 @@ The preview uses the native browser workbench, built-in TypeScript services, and
 | Source Control entry | Things to try |
 | --- | --- |
 | **Changes** · `rates.ts` | Compare a removal, a two-line insertion, a growing function, and a route table longer than the viewport. The theme’s modified-line tint marks replacements. Green and red highlight the word edits. Hover over `shippingCost`. Use `»` to revert, `+` to stage a block, and the editor's **…** menu to try independent scrolling or aligned view. |
-| **Changes** · `tracking.ts` | Expand the 84-line hidden region. Drag anywhere in the curve to resize the panes or use the toolbar’s **Toggle Collapse Unchanged Regions**. |
+| **Changes** · `tracking.ts` | Expand the 84-line hidden region using the arrows by either line number. Drag anywhere in the curve to resize the panes or use the toolbar’s **Toggle Collapse Unchanged Regions**. |
 | **Staged Changes** · `labels.ts` | Inspect the index. Click `−` to unstage it and compare the working copy. |
-| **Merge Changes** · `checkout.ts` | Accept the membership rule from the left and the delivery estimate from the right. Combine the two retry settings. Accept both receipt fields. Edit the free-shipping threshold directly. Try ignore, reset, undo, the common base and conflict navigation. |
-| **Merge Changes** · `dispatch.ts` | Resolve three more conflicts separated by the weekly schedule, including deletion versus modification. Expand the 49 hidden lines from any pane. Refold them with the same control. Try scrolling from the result editor and resizing both gutters. |
+| **Merge Changes** · `checkout.ts` | Use the chevrons beside the line numbers to accept the membership rule from the left and the delivery estimate from the right. In Result, click the wand to combine the two retry settings. Accept both receipt fields. Edit the free-shipping threshold directly. Try ignore, reset, undo, the common base and conflict navigation. |
+| **Merge Changes** · `dispatch.ts` | Resolve three more conflicts separated by the weekly schedule, including deletion versus modification. Expand the 49 hidden lines from any pane. Refold them using the fold icon on the first revealed line. Try scrolling from the result editor and resizing both gutters. |
 
-**Complete Merge** saves the result without staging. Use **+** in Source Control explicitly. The demo supports the supplied files, hunk and selection staging, unstaging and conflict resolution. It has no remote, commit or push action. Close a tab to end its session. F1 → **Diff Editor: Toggle Curved Connectors** and **Merge Editor: Toggle Curved Connectors** toggle the two experiments independently.
+Choose **… → Use Original Merge Editor Layout** to compare the previous layout with the curved one. This keeps your edits and the conflict state. With the experiment enabled, **Complete Merge** saves the result without staging in either layout. Use **+** in Source Control explicitly. The demo supports the supplied files, hunk and selection staging, unstaging and conflict resolution. It has no remote, commit or push action. Close a tab to end its session. F1 → **Diff Editor: Toggle Curved Connectors** and **Merge Editor: Toggle Curved Connectors** toggle the two experiments independently.
 
 ## How it works
 

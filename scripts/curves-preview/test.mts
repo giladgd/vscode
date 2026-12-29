@@ -101,7 +101,11 @@ try {
 	await rates.nth(1).waitFor({ state: 'detached' });
 	await rows.filter({ hasText: 'tracking.ts' }).click();
 	const hidden = editor.locator('.editor.modified').getByText('84 hidden lines', { exact: true });
-	await hidden.dblclick();
+	const unfold = original.locator('.diff-hidden-lines .center').filter({ hasText: '84 hidden lines' }).locator('.default-control');
+	const number = (await original.locator('.line-numbers').first().boundingBox())!;
+	const icon = (await unfold.boundingBox())!;
+	assert.ok(Math.abs((number.x + number.width / 2) - (icon.x + icon.width / 2)) < 1);
+	await unfold.click();
 	await hidden.waitFor({ state: 'hidden' });
 	await editor.locator('.editor.modified .view-line').filter({ hasText: 'Collected from the sender' }).first().waitFor();
 
@@ -112,10 +116,48 @@ try {
 	await merge.locator('.curved-connectors path').first().waitFor();
 	assert.equal(await merge.locator('.monaco-split-view2.horizontal.separator-border').count(), 0);
 	assert.ok(await merge.locator('.curved-connectors path').evaluateAll(paths => paths.every(path => getComputedStyle(path).stroke === 'none')));
+	const gutters = merge.locator('.curved-connectors');
+	const left = merge.locator('.code-view.input.left-input');
+	const right = merge.locator('.code-view.input:not(.left-input)');
+	const wand = result.locator('.codicon-wand[aria-label="Combine Compatible Changes"]').first();
+	await wand.waitFor();
+
+	async function checkMargin(pane: Locator, numbersOnRight: boolean, actions = pane.locator('.merge-connector-margin .unresolved').first()) {
+		const number = (await pane.locator('.line-numbers').first().boundingBox())!;
+		const divider = (await pane.locator('.connector-divider').first().boundingBox())!;
+		const bar = (await actions.boundingBox())!;
+		if (numbersOnRight) {
+			assert.ok(divider.x + divider.width <= bar.x && bar.x + bar.width <= number.x);
+		} else {
+			assert.ok(number.x + number.width <= bar.x && bar.x + bar.width <= divider.x);
+		}
+	}
+	await checkMargin(left, true);
+	await checkMargin(right, false);
+	await checkMargin(result, false, wand);
+	await wand.click();
+	await result.getByText('4 Conflicts Remaining').waitFor();
+	await result.locator('.view-line').filter({ hasText: /if\s*\(order\.member\)/ }).first().waitFor();
+	await result.locator('.view-line').filter({ hasText: /return\s+295;/ }).first().waitFor();
+	await page.keyboard.press('ControlOrMeta+z');
+	await result.getByText('5 Conflicts Remaining').waitFor();
 	await merge.locator('[aria-label="Accept from Left"]').first().click();
 	await result.getByText('4 Conflicts Remaining').waitFor();
 	await page.keyboard.press('ControlOrMeta+z');
 	await result.getByText('5 Conflicts Remaining').waitFor();
+
+	const originalLayout = page.locator('.monaco-menu .action-menu-item').filter({ hasText: 'Use Original Merge Editor Layout' });
+	await menu.click();
+	await expect(originalLayout).toHaveAttribute('aria-checked', 'false');
+	await originalLayout.click();
+	await expect(gutters).toHaveCount(0);
+	await expect(merge.locator('.merge-connector-margin')).toHaveCount(0);
+	await result.getByText('5 Conflicts Remaining').waitFor();
+	await menu.click();
+	await expect(originalLayout).toHaveAttribute('aria-checked', 'true');
+	await originalLayout.click();
+	await expect(gutters).toHaveCount(2);
+	await wand.waitFor();
 
 	// Completing the merge should leave the index untouched until explicitly staged.
 	await page.keyboard.press('F1');
@@ -133,14 +175,15 @@ try {
 	await rows.filter({ hasText: /Staged Changes\s*2/ }).waitFor();
 	await rows.filter({ hasText: 'dispatch.ts' }).click();
 	await result.getByText('3 Conflicts Remaining').waitFor();
-	const gutters = merge.locator('.curved-connectors');
 	await dragGutter(gutters.first(), 40);
 	await dragGutter(gutters.last(), -40);
-	const fold = merge.getByRole('button', { name: 'Show 49 hidden lines' });
+	const fold = merge.locator('.diff-hidden-lines .center').filter({ hasText: '49 hidden lines' });
 	await expect(fold).toHaveCount(3);
-	await result.getByRole('button', { name: 'Show 49 hidden lines' }).click({ position: { x: 22, y: 12 } });
-	await expect(merge.getByRole('button', { name: 'Collapse unchanged lines' })).toHaveCount(3);
-	await result.getByRole('button', { name: 'Collapse unchanged lines' }).click({ position: { x: 22, y: 12 } });
+	assert.equal((await fold.first().boundingBox())!.height, 24);
+	await result.locator('.diff-hidden-lines .center').filter({ hasText: '49 hidden lines' }).locator('.default-control').click();
+	await expect(fold).toHaveCount(0);
+	await expect(merge.locator('.fold-unchanged')).toHaveCount(3);
+	await right.locator('.fold-unchanged').click();
 	await expect(fold).toHaveCount(3);
 
 	await page.locator('.statusbar-item').filter({ hasText: 'Reset Demo' }).click();
@@ -149,7 +192,7 @@ try {
 	await rows.filter({ hasText: /Staged Changes\s*1/ }).waitFor();
 	await band.waitFor();
 	assert.deepEqual(failures, []);
-	console.log('Verified the native workbench, gutter resizing, hunk actions, menus, partial staging, synchronized folding, merge, undo, explicit staging and reset.');
+	console.log('Verified the native workbench, gutter resizing, action placement, wand, layout switching, hunk actions, menus, partial staging, synchronized folding, merge, undo, explicit staging and reset.');
 } finally {
 	await browser.close();
 	server?.close();
