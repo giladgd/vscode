@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { chromium } from 'playwright';
+import { chromium, expect } from 'playwright/test';
 import { serve } from './serve.mts';
 
 const server = process.argv[2] ? undefined : serve();
@@ -38,21 +38,29 @@ try {
 	const menu = page.locator('.part.editor .editor-actions [aria-label^="More Actions"]').first();
 	const align = page.locator('.monaco-menu .action-menu-item').filter({ hasText: 'Align Changes in Side-by-Side Diff' });
 	const sync = page.locator('.monaco-menu .action-menu-item').filter({ hasText: 'Synchronize Scrolling' });
-	await menu.click();
-	assert.equal(await sync.getAttribute('aria-checked'), 'true');
+	// Menu items capture the configuration when opened. A settings write can still
+	// be pending when the previous menu closes, especially on a slow runner.
+	async function openMenu(synchronized: boolean) {
+		await expect.poll(async () => {
+			if (await sync.isVisible()) {
+				await page.keyboard.press('Escape');
+			}
+			await menu.click();
+			return sync.getAttribute('aria-checked');
+		}).toBe(String(synchronized));
+	}
+
+	await openMenu(true);
 	assert.equal(await align.getAttribute('aria-checked'), 'false');
 	await sync.click();
-	await menu.click();
-	assert.equal(await sync.getAttribute('aria-checked'), 'false');
+	await openMenu(false);
 	await align.click();
 	await band.waitFor({ state: 'detached' });
-	await menu.click();
-	assert.equal(await sync.getAttribute('aria-checked'), 'true');
+	await openMenu(true);
 	assert.equal(await sync.getAttribute('aria-disabled'), 'true');
 	await align.click();
 	await band.waitFor();
-	await menu.click();
-	assert.equal(await sync.getAttribute('aria-checked'), 'false');
+	await openMenu(false);
 	await sync.click();
 
 	await editor.locator('[aria-label="Stage Block"]').first().click();
