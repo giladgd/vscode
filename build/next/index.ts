@@ -424,7 +424,7 @@ function fileContentMapperPlugin(outDir: string, target: BuildTarget): esbuild.P
 					if (builtinExtensionsReplacement === undefined) {
 						if (target === 'web' || target === 'server-web' || target === 'mobile') {
 							const extensionsRoot = target === 'mobile' ? `${mobileDirectory}/extensions`
-								: target === 'server-web' ? '.build/extensions' : '.build/web/extensions';
+								: target === 'server-web' ? '.build/extensions' : process.env.VSCODE_WEB_BUILTIN_EXTENSIONS ?? '.build/web/extensions';
 							const builtinExtensions = JSON.stringify(scanBuiltinExtensions(extensionsRoot, target === 'mobile'));
 							// Remove the outer brackets since the placeholder is inside an array literal
 							builtinExtensionsReplacement = builtinExtensions.substring(1, builtinExtensions.length - 1);

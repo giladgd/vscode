@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="color-scheme" content="dark">
+	<meta name="description" content="Try curved diff and merge connectors in Code OSS with a local, disposable Git repository.">
+	<title>Curved diffs and merges · Code OSS</title>
+	<link rel="icon" href="data:,">
+	<link rel="license" href="./LICENSE.txt">
+	<link rel="license" href="./ThirdPartyNotices.txt">
+	<link rel="license" href="./git/COPYING">
+	<style>
+		html, body, #workbench { margin: 0; height: 100%; overflow: hidden; }
+		body { background: #1f1f1f; color: #ccc; }
+		#loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; font: 14px system-ui, sans-serif; }
+		#loading progress { width: 230px; margin: 16px auto; accent-color: #3794ff; }
+		#loading small { color: #aaa; }
+	</style>
+</head>
+<body>
+	<main id="loading" role="status">
+		<span>Opening Code OSS</span>
+		<progress></progress>
+		<small>Preparing a Git repository in this tab</small>
+	</main>
+	<div id="workbench"></div>
+	<script type="module" src="./main.js?v={{revision}}"></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+name: Curved editors preview
+
+on:
+  push:
+    branches: [diffCurves-preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curved-editors-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'giladgd/vscode' && github.ref == 'refs/heads/diffCurves-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install web build dependencies
+        run: |
+          pnpm --filter code-oss-dev --filter vscode-extensions --filter typescript-language-features install --frozen-lockfile --ignore-scripts
+          pnpm --dir build install --frozen-lockfile --ignore-scripts
+          pnpm --dir remote --filter vscode-web install --frozen-lockfile --ignore-scripts
+          pnpm --dir scripts/curves-preview install --ignore-workspace --frozen-lockfile --ignore-scripts
+      - name: Build the static workbench and Git fixture
+        run: node scripts/curves-preview/build.mts
+      - name: Test the published layout in Chromium
+        run: |
+          pnpm exec playwright install --only-shell chromium
+          node scripts/curves-preview/test.mts
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: .build/curves-preview
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

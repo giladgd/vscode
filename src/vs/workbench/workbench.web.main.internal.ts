@@ -12,6 +12,7 @@
 // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
 import './workbench.web.main.js';
+export { registerCurvesPreview } from './contrib/scm/browser/curvesPreview.js';
 import { create, commands, env, window, workspace, logger } from './browser/web.factory.js';
 import { Menu } from './browser/web.api.js';
 import { URI } from '../base/common/uri.js';

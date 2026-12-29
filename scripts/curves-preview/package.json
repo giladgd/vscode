@@ -1,0 +1,8 @@
+{
+	"name": "curved-editors-preview",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"wasm-git": "0.0.17"
+	}
+}
