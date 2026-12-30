@@ -17,6 +17,11 @@ try {
 	const page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
 	const failures: string[] = [];
 	page.on('pageerror', error => failures.push(error.message));
+	page.on('console', message => {
+		if (message.type() === 'error' && message.text().includes('Model is disposed')) {
+			failures.push(message.text());
+		}
+	});
 	page.on('response', response => {
 		if (response.url().startsWith(url) && response.status() >= 400) {
 			failures.push(response.url() + ' ' + response.status());
@@ -231,13 +236,31 @@ try {
 	await right.locator('.fold-unchanged').click();
 	await expect(fold).toHaveCount(3);
 
+	// A saved result cannot by itself distinguish a pending side from an
+	// ignored one. Reopen the editor with one of each before resetting.
+	await left.locator('[aria-label="Ignore This Change"]').first().click();
+	await result.getByText('1 Change', { exact: true }).waitFor();
+	await right.locator('[aria-label="Accept from Right"]').first().click();
+	await append.waitFor();
+	await page.keyboard.press('ControlOrMeta+s');
+	const tab = page.locator('.tabs-container .tab').filter({ hasText: 'dispatch.ts' });
+	await expect(tab).not.toHaveClass(/\bdirty\b/);
+	await tab.hover();
+	await tab.locator('.tab-actions .action-label').first().click();
+	await page.locator('.monaco-dialog-box').getByText('Close with Conflicts', { exact: true }).click();
+	await tab.waitFor({ state: 'hidden' });
+	await rows.filter({ hasText: 'dispatch.ts' }).click();
+	await result.getByText('3 Conflicts Remaining').waitFor();
+	await result.getByText('1 Change', { exact: true }).waitFor();
+	await append.waitFor();
+
 	await page.locator('.statusbar-item').filter({ hasText: 'Reset Demo' }).click();
 	await page.locator('.monaco-dialog-box .dialog-buttons .monaco-button').filter({ hasText: 'Reset Demo' }).click();
 	await conflicts.waitFor();
 	await rows.filter({ hasText: /Staged Changes\s*1/ }).waitFor();
 	await band.waitFor();
 	assert.deepEqual(failures, []);
-	console.log('Verified the native workbench, gutter resizing, action placement, append, ignore, dotted edges, single and bulk resolve, layout switching, hunk actions, menus, partial staging, synchronized folding, merge, undo, explicit staging and reset.');
+	console.log('Verified the native workbench, gutter resizing, action placement, append, ignore, dotted edges, single and bulk resolve, layout switching, hunk actions, menus, partial staging, synchronized folding, merge, undo, reopen, explicit staging and reset.');
 } finally {
 	await browser.close();
 	server?.close();
