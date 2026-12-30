@@ -250,7 +250,12 @@ try {
 	await result.getByText('3 Conflicts Remaining').waitFor();
 	// Deleting defaultLimit leaves one real blank line on the left.
 	const blank = left.locator('.merge-editor-block.conflicting').nth(2);
-	await expect(blank).toHaveCSS('height', await left.locator('.view-line').first().evaluate(line => getComputedStyle(line).height));
+	// The folding pass can replace the first line while the file is opening.
+	const firstLine = left.locator('.view-line').first();
+	await expect.poll(async () => {
+		const [line, block] = await Promise.all([firstLine.boundingBox(), blank.boundingBox()]);
+		return line && line.height > 0 && block?.height === line.height;
+	}, { message: 'The blank conflict should be exactly one rendered line tall' }).toBe(true);
 	await dragGutter(gutters.first(), 40);
 	await dragGutter(gutters.last(), -40);
 	const fold = merge.locator('.diff-hidden-lines .center').filter({ hasText: '49 hidden lines' });
