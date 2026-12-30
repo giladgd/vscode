@@ -125,7 +125,7 @@ try {
 	const collapsed = editor.locator('.curved-connectors .collapsed-region');
 	await collapsed.waitFor();
 	const before = await collapsed.getAttribute('d');
-	await unfold.click();
+	await unfold.press('Enter');
 	await expect.poll(() => collapsed.evaluateAll(paths => paths[0]?.getAttribute('d'))).not.toBe(before);
 	await hidden.waitFor({ state: 'hidden' });
 	await editor.locator('.editor.modified .view-line').filter({ hasText: 'Collected from the sender' }).first().waitFor();
@@ -262,7 +262,7 @@ try {
 	await expect(fold).toHaveCount(3);
 	await expect(merge.locator('.curved-connectors .collapsed-region')).toHaveCount(2);
 	assert.equal((await fold.first().boundingBox())!.height, 24);
-	await result.locator('.diff-hidden-lines .center').filter({ hasText: '49 hidden lines' }).locator('.default-control').click();
+	await result.locator('.diff-hidden-lines .center').filter({ hasText: '49 hidden lines' }).locator('.default-control').press('Space');
 	await expect(fold).toHaveCount(0);
 	await expect(merge.locator('.fold-unchanged')).toHaveCount(3);
 	await right.locator('.fold-unchanged').click();
@@ -278,11 +278,20 @@ try {
 	await page.keyboard.press('ControlOrMeta+s');
 	const tab = page.locator('.tabs-container .tab').filter({ hasText: 'dispatch.ts' });
 	await expect(tab).not.toHaveClass(/\bdirty\b/);
+	// A review started with connectors must survive closing in the original layout.
+	await menu.click();
+	await originalLayout.click();
+	await expect(gutters).toHaveCount(0);
 	await tab.hover();
 	await tab.locator('.tab-actions .action-label').first().click();
 	await page.locator('.monaco-dialog-box').getByText('Close with Conflicts', { exact: true }).click();
 	await tab.waitFor({ state: 'hidden' });
 	await rows.filter({ hasText: 'dispatch.ts' }).click();
+	await result.waitFor();
+	await menu.click();
+	await expect(originalLayout).toHaveAttribute('aria-checked', 'true');
+	await originalLayout.click();
+	await expect(gutters).toHaveCount(2);
 	await result.getByText('3 Conflicts Remaining').waitFor();
 	await result.getByText('1 Change', { exact: true }).waitFor();
 	await expect(append).toBeEnabled();

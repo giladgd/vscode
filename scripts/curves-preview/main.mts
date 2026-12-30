@@ -45,8 +45,8 @@ async function start() {
 		workspaceProvider: { workspace: { folderUri }, trusted: true, open: async () => false },
 		defaultLayout: { views: [{ id: 'workbench.scm' }], force: true },
 		configurationDefaults: {
-			'diffEditor.experimental.curvedConnectors': true,
-			'mergeEditor.experimental.curvedConnectors': true,
+			'diffEditor.curvedConnectors': true,
+			'mergeEditor.curvedConnectors': true,
 			'diffEditor.useInlineViewWhenSpaceIsLimited': false,
 			'diffEditor.hideUnchangedRegions.enabled': true,
 			'workbench.startupEditor': 'none',
