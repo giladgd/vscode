@@ -168,7 +168,7 @@ try {
 	// appended in click order, even for a conflict the wand could resolve.
 	await right.locator('[aria-label="Accept from Right"]').first().click();
 	const append = left.locator('[aria-label="Append from Left"]').first();
-	await append.waitFor();
+	await expect(append).toBeEnabled();
 	await result.getByText('5 Conflicts Remaining').waitFor();
 	const dotted = merge.locator('.merge-change.conflicting.handled + .connector-edges');
 	await expect(dotted).toHaveCount(1);
@@ -180,15 +180,14 @@ try {
 	const resolved = result.locator('.merge-editor-block.conflicting.handled').first();
 	await expect(resolved).toHaveCSS('border-top-style', 'dotted');
 	await expect(resolved).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-	const code = await result.locator('.view-lines').first().innerText();
-	assert.match(code, /return\s+295;[\s\S]+if\s*\(order\.member\)[\s\S]+return\s+250;/);
+	await expect.poll(() => result.locator('.view-lines').first().innerText()).toMatch(/return\s+295;[\s\S]+if\s*\(order\.member\)[\s\S]+return\s+250;/);
 	await page.keyboard.press('ControlOrMeta+z');
-	await append.waitFor();
+	await expect(append).toBeEnabled();
 	await left.locator('[aria-label="Ignore This Change"]').first().click();
 	await result.getByText('4 Conflicts Remaining').waitFor();
 	await expect(result.locator('.view-line').filter({ hasText: /if\s*\(order\.member\)/ })).toHaveCount(0);
 	await page.keyboard.press('ControlOrMeta+z');
-	await append.waitFor();
+	await expect(append).toBeEnabled();
 	await page.keyboard.press('ControlOrMeta+z');
 	await wand.waitFor();
 
@@ -241,7 +240,8 @@ try {
 	await left.locator('[aria-label="Ignore This Change"]').first().click();
 	await result.getByText('1 Change', { exact: true }).waitFor();
 	await right.locator('[aria-label="Accept from Right"]').first().click();
-	await append.waitFor();
+	// Wait for the result diff to settle before saving its review state.
+	await expect(append).toBeEnabled();
 	await page.keyboard.press('ControlOrMeta+s');
 	const tab = page.locator('.tabs-container .tab').filter({ hasText: 'dispatch.ts' });
 	await expect(tab).not.toHaveClass(/\bdirty\b/);
@@ -252,7 +252,7 @@ try {
 	await rows.filter({ hasText: 'dispatch.ts' }).click();
 	await result.getByText('3 Conflicts Remaining').waitFor();
 	await result.getByText('1 Change', { exact: true }).waitFor();
-	await append.waitFor();
+	await expect(append).toBeEnabled();
 
 	await page.locator('.statusbar-item').filter({ hasText: 'Reset Demo' }).click();
 	await page.locator('.monaco-dialog-box .dialog-buttons .monaco-button').filter({ hasText: 'Reset Demo' }).click();
@@ -261,6 +261,12 @@ try {
 	await band.waitFor();
 	assert.deepEqual(failures, []);
 	console.log('Verified the native workbench, gutter resizing, action placement, append, ignore, dotted edges, single and bulk resolve, layout switching, hunk actions, menus, partial staging, synchronized folding, merge, undo, reopen, explicit staging and reset.');
+} catch (error) {
+	if (process.env.GITHUB_ACTIONS) {
+		const details = error instanceof Error ? error.stack ?? error.message : String(error);
+		console.error('::error file=scripts/curves-preview/test.mts::' + details.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A'));
+	}
+	throw error;
 } finally {
 	await browser.close();
 	server?.close();
