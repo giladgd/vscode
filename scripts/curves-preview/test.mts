@@ -60,7 +60,19 @@ try {
 	}
 	await dragGutter(editor.locator('.curved-connectors'), 40);
 	const original = editor.locator('.editor.original');
-	assert.equal((await original.locator('.scrollbar.vertical').first().boundingBox())!.x, (await original.boundingBox())!.x);
+	// Refolding uses the action column. No extra glyph column is needed.
+	async function checkGutter(pane: Locator, scrollbarOnLeft: boolean) {
+		const viewport = (await pane.locator('.overflow-guard').first().boundingBox())!;
+		if (scrollbarOnLeft) {
+			const bar = (await pane.locator('.editor-scrollable > .scrollbar.vertical').first().boundingBox())!;
+			assert.equal(bar.x, viewport.x);
+			assert.equal((await pane.locator('.editor-scrollable').first().boundingBox())!.x - bar.x - bar.width, 6);
+		} else {
+			assert.equal((await pane.locator('.line-numbers').first().boundingBox())!.x, viewport.x);
+		}
+	}
+	await checkGutter(original, true);
+	await checkGutter(editor.locator('.editor.modified'), false);
 	for (const label of ['Revert Block', 'Stage Block']) {
 		const button = editor.getByRole('button', { name: label, exact: true }).first();
 		await button.hover();
@@ -142,6 +154,14 @@ try {
 			assert.ok(number.x + number.width <= bar.x && bar.x + bar.width <= divider.x);
 		}
 	}
+	await checkGutter(left, true);
+	await checkGutter(result, false);
+	await checkGutter(right, false);
+	for (const pane of [left, right]) {
+		const accept = pane.getByRole('button', { name: 'Accept Non-Conflicting' });
+		await expect(accept).toBeVisible();
+		assert.equal(await accept.evaluate(node => getComputedStyle(node, '::after').content), 'none');
+	}
 	await checkMargin(left, true);
 	await checkMargin(right, false);
 	await checkMargin(result, false, wand);
@@ -172,13 +192,15 @@ try {
 	await result.getByText('5 Conflicts Remaining').waitFor();
 	const dotted = merge.locator('.merge-change.conflicting.handled + .connector-edges');
 	await expect(dotted).toHaveCount(1);
-	assert.equal(await dotted.evaluate(node => getComputedStyle(node).strokeLinecap), 'round');
-	assert.notEqual(await dotted.evaluate(node => getComputedStyle(node).strokeDasharray), 'none');
+	await expect(dotted).toHaveCSS('stroke-linecap', 'butt');
+	await expect(dotted).toHaveCSS('stroke-width', '2px');
+	await expect(dotted).toHaveCSS('stroke-dasharray', '2px');
 	await append.click();
 	await result.getByText('4 Conflicts Remaining').waitFor();
 	await expect(dotted).toHaveCount(2);
 	const resolved = result.locator('.merge-editor-block.conflicting.handled').first();
 	await expect(resolved).toHaveCSS('border-top-style', 'dotted');
+	await expect(resolved).toHaveCSS('border-top-width', '2px');
 	await expect(resolved).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 	await expect.poll(() => result.locator('.view-lines').first().innerText()).toMatch(/return\s+295;[\s\S]+if\s*\(order\.member\)[\s\S]+return\s+250;/);
 	await page.keyboard.press('ControlOrMeta+z');
@@ -213,7 +235,10 @@ try {
 	await result.getByText('5 Conflicts Remaining').waitFor();
 	await right.locator('[aria-label="Accept All Changes from Right"]').click();
 	await result.getByText('0 Conflicts Remaining').waitFor();
-	await merge.getByText('Complete Merge', { exact: false }).first().click();
+	const complete = result.getByRole('button', { name: /^Complete Merge/ });
+	await expect(complete).toBeVisible();
+	await expect(complete.locator('..')).not.toHaveAttribute('custom-hover', 'true');
+	await complete.click();
 	await result.waitFor({ state: 'hidden' });
 	const conflicts = rows.filter({ hasText: /Merge Changes\s*2/ });
 	await conflicts.waitFor();
@@ -223,6 +248,9 @@ try {
 	await rows.filter({ hasText: /Staged Changes\s*2/ }).waitFor();
 	await rows.filter({ hasText: 'dispatch.ts' }).click();
 	await result.getByText('3 Conflicts Remaining').waitFor();
+	// Deleting defaultLimit leaves one real blank line on the left.
+	const blank = left.locator('.merge-editor-block.conflicting').nth(2);
+	await expect(blank).toHaveCSS('height', await left.locator('.view-line').first().evaluate(line => getComputedStyle(line).height));
 	await dragGutter(gutters.first(), 40);
 	await dragGutter(gutters.last(), -40);
 	const fold = merge.locator('.diff-hidden-lines .center').filter({ hasText: '49 hidden lines' });
