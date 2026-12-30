@@ -105,7 +105,11 @@ try {
 	const number = (await original.locator('.line-numbers').first().boundingBox())!;
 	const icon = (await unfold.boundingBox())!;
 	assert.ok(Math.abs((number.x + number.width / 2) - (icon.x + icon.width / 2)) < 1);
+	const collapsed = editor.locator('.curved-connectors .collapsed-region');
+	await collapsed.waitFor();
+	const before = await collapsed.getAttribute('d');
 	await unfold.click();
+	await expect.poll(() => collapsed.evaluateAll(paths => paths[0]?.getAttribute('d'))).not.toBe(before);
 	await hidden.waitFor({ state: 'hidden' });
 	await editor.locator('.editor.modified .view-line').filter({ hasText: 'Collected from the sender' }).first().waitFor();
 
@@ -113,13 +117,14 @@ try {
 	const merge = page.locator('.merge-editor');
 	const result = merge.locator('.code-view.result');
 	await result.getByText('5 Conflicts Remaining').waitFor();
-	await merge.locator('.curved-connectors path').first().waitFor();
+	await result.getByText('2 Changes', { exact: true }).waitFor();
+	await merge.locator('.curved-connectors .merge-change').first().waitFor();
 	assert.equal(await merge.locator('.monaco-split-view2.horizontal.separator-border').count(), 0);
-	assert.ok(await merge.locator('.curved-connectors path').evaluateAll(paths => paths.every(path => getComputedStyle(path).stroke === 'none')));
+	assert.ok(await merge.locator('.curved-connectors .merge-change').evaluateAll(paths => paths.every(path => getComputedStyle(path).stroke === 'none')));
 	const gutters = merge.locator('.curved-connectors');
 	const left = merge.locator('.code-view.input.left-input');
 	const right = merge.locator('.code-view.input:not(.left-input)');
-	const wand = result.locator('.codicon-wand[aria-label="Combine Compatible Changes"]').first();
+	const wand = result.locator('.codicon-wand[aria-label="Resolve"]').first();
 	await wand.waitFor();
 
 	async function checkMargin(pane: Locator, numbersOnRight: boolean, actions = pane.locator('.merge-connector-margin .unresolved').first()) {
@@ -141,10 +146,46 @@ try {
 	await result.locator('.view-line').filter({ hasText: /return\s+295;/ }).first().waitFor();
 	await page.keyboard.press('ControlOrMeta+z');
 	await result.getByText('5 Conflicts Remaining').waitFor();
-	await merge.locator('[aria-label="Accept from Left"]').first().click();
-	await result.getByText('4 Conflicts Remaining').waitFor();
+	const resolveAll = result.locator('[aria-label="Resolve Simple Conflicts"]');
+	await resolveAll.click();
+	await result.getByText('3 Conflicts Remaining').waitFor();
+	await expect(resolveAll).toHaveAttribute('aria-disabled', 'true');
 	await page.keyboard.press('ControlOrMeta+z');
 	await result.getByText('5 Conflicts Remaining').waitFor();
+
+	await left.locator('[aria-label="Accept Non-Conflicting"]').click();
+	await result.getByText('1 Change', { exact: true }).waitFor();
+	await right.locator('[aria-label="Accept Non-Conflicting"]').click();
+	await result.getByText('1 Change', { exact: true }).waitFor({ state: 'hidden' });
+	await result.getByText('5 Conflicts Remaining').waitFor();
+
+	// The first choice only settles that input. The other can be ignored or
+	// appended in click order, even for a conflict the wand could resolve.
+	await right.locator('[aria-label="Accept from Right"]').first().click();
+	const append = left.locator('[aria-label="Append from Left"]').first();
+	await append.waitFor();
+	await result.getByText('5 Conflicts Remaining').waitFor();
+	const dotted = merge.locator('.merge-change.conflicting.handled + .connector-edges');
+	await expect(dotted).toHaveCount(1);
+	assert.equal(await dotted.evaluate(node => getComputedStyle(node).strokeLinecap), 'round');
+	assert.notEqual(await dotted.evaluate(node => getComputedStyle(node).strokeDasharray), 'none');
+	await append.click();
+	await result.getByText('4 Conflicts Remaining').waitFor();
+	await expect(dotted).toHaveCount(2);
+	const resolved = result.locator('.merge-editor-block.conflicting.handled').first();
+	await expect(resolved).toHaveCSS('border-top-style', 'dotted');
+	await expect(resolved).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	const code = await result.locator('.view-lines').first().innerText();
+	assert.match(code, /return\s+295;[\s\S]+if\s*\(order\.member\)[\s\S]+return\s+250;/);
+	await page.keyboard.press('ControlOrMeta+z');
+	await append.waitFor();
+	await left.locator('[aria-label="Ignore This Change"]').first().click();
+	await result.getByText('4 Conflicts Remaining').waitFor();
+	await expect(result.locator('.view-line').filter({ hasText: /if\s*\(order\.member\)/ })).toHaveCount(0);
+	await page.keyboard.press('ControlOrMeta+z');
+	await append.waitFor();
+	await page.keyboard.press('ControlOrMeta+z');
+	await wand.waitFor();
 
 	const originalLayout = page.locator('.monaco-menu .action-menu-item').filter({ hasText: 'Use Original Merge Editor Layout' });
 	await menu.click();
@@ -164,6 +205,9 @@ try {
 	const acceptAll = 'Merge Editor: Accept All Changes from Left';
 	await page.locator('.quick-input-widget input').first().fill('>' + acceptAll);
 	await page.locator('.quick-input-list .monaco-list-row').filter({ hasText: acceptAll }).first().click();
+	await left.locator('[aria-label="Accept from Left"]').first().waitFor({ state: 'detached' });
+	await result.getByText('5 Conflicts Remaining').waitFor();
+	await right.locator('[aria-label="Accept All Changes from Right"]').click();
 	await result.getByText('0 Conflicts Remaining').waitFor();
 	await merge.getByText('Complete Merge', { exact: false }).first().click();
 	await result.waitFor({ state: 'hidden' });
@@ -179,6 +223,7 @@ try {
 	await dragGutter(gutters.last(), -40);
 	const fold = merge.locator('.diff-hidden-lines .center').filter({ hasText: '49 hidden lines' });
 	await expect(fold).toHaveCount(3);
+	await expect(merge.locator('.curved-connectors .collapsed-region')).toHaveCount(2);
 	assert.equal((await fold.first().boundingBox())!.height, 24);
 	await result.locator('.diff-hidden-lines .center').filter({ hasText: '49 hidden lines' }).locator('.default-control').click();
 	await expect(fold).toHaveCount(0);
@@ -192,7 +237,7 @@ try {
 	await rows.filter({ hasText: /Staged Changes\s*1/ }).waitFor();
 	await band.waitFor();
 	assert.deepEqual(failures, []);
-	console.log('Verified the native workbench, gutter resizing, action placement, wand, layout switching, hunk actions, menus, partial staging, synchronized folding, merge, undo, explicit staging and reset.');
+	console.log('Verified the native workbench, gutter resizing, action placement, append, ignore, dotted edges, single and bulk resolve, layout switching, hunk actions, menus, partial staging, synchronized folding, merge, undo, explicit staging and reset.');
 } finally {
 	await browser.close();
 	server?.close();

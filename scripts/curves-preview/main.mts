@@ -54,7 +54,6 @@ async function start() {
 			'workbench.secondarySideBar.defaultVisibility': 'hidden',
 			'workbench.editor.empty.hint': 'hidden',
 			'workbench.colorTheme': 'Default Dark Modern',
-			'workbench.editor.restoreViewState': false,
 			'workbench.editor.enablePreview': false,
 			'editor.minimap.enabled': false,
 			'editor.stickyScroll.enabled': false,
